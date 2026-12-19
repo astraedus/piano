@@ -7,6 +7,7 @@ import { DRUMS_NODES } from "./drums/skillNodes";
 import { REVIEW_INTERVALS_DAYS } from "./skillReview";
 import {
   APP_ROUTES,
+  COMPARE_LIST_ROUTES,
   COMPARE_ROUTES,
   MARKETING_ROUTES,
   REVIEW_LADDER_DAYS,
@@ -118,7 +119,7 @@ describe("route lists match what is actually on disk", () => {
   });
 
   it("lists no duplicate routes", () => {
-    const all = [...MARKETING_ROUTES, ...COMPARE_ROUTES, ...APP_ROUTES];
+    const all = [...MARKETING_ROUTES, ...COMPARE_ROUTES, ...COMPARE_LIST_ROUTES, ...APP_ROUTES];
     expect(new Set(all).size).toBe(all.length);
   });
 });
@@ -148,12 +149,19 @@ describe("public copy honours the voice rules", () => {
         // `data/compareData.ts` (added below), but the section headings and framing
         // here are public copy too.
         ["marketing", "ComparePage.tsx"],
+        // The list pages' renderer ("free apps like X") and the shared entry
+        // anatomy the flowkey page's "other options" section also uses.
+        ["marketing", "AppListPage.tsx"],
       ].map((rel) => join(process.cwd(), "src", "components", ...rel)),
     )
     // Where the "alternative to X" copy actually lives. This is the file most at
     // risk of drifting into upsell vocabulary, because it quotes competitor pricing,
     // so it is exactly the one the rules must cover.
-    .concat([join(process.cwd(), "src", "data", "compareData.ts")]);
+    .concat([join(process.cwd(), "src", "data", "compareData.ts")])
+    // The list pages quote even more competitor pricing than the comparison pages,
+    // and several competitors name their paid plan with a word we never use, so
+    // this file is the next most at risk.
+    .concat([join(process.cwd(), "src", "data", "appListData.ts")]);
 
   /** Strip comments so the rules apply to rendered copy, not to code notes. */
   function proseOf(path: string): string {
@@ -163,7 +171,7 @@ describe("public copy honours the voice rules", () => {
   }
 
   it("covers every file that renders public copy", () => {
-    expect(publicSources.length).toBe(10);
+    expect(publicSources.length).toBe(12);
   });
 
   it.each(publicSources)("%s never labels anything as AI", (path) => {

@@ -65,6 +65,16 @@ export const COMPARE_ROUTES = [
   "/compare/drumeo-alternative",
 ] as const;
 
+/**
+ * List pages ("free apps like X"): the cluster's other search intent. The routes
+ * above argue one head-to-head each; these answer "what else is there" with an
+ * honest list. Kept apart from `COMPARE_ROUTES` because they are a different page
+ * shape with their own data (`data/appListData.ts`) and their own guards in
+ * `compare.test.ts`, and because the six head-to-head pages are a fixed set the
+ * tests pin on purpose. Started as experiment 27 (2026-12-19).
+ */
+export const COMPARE_LIST_ROUTES = ["/compare/apps-like-yousician"] as const;
+
 /** App routes that are real pages but carry no standalone search intent. */
 export const APP_ROUTES = ["/tree", "/timeline", "/settings", "/onboarding"] as const;
 
@@ -169,6 +179,29 @@ export function faqPageJsonLd(
       "@type": "Question",
       name: f.question,
       acceptedAnswer: { "@type": "Answer", text: f.answer },
+    })),
+  };
+}
+
+/**
+ * JSON-LD `ItemList` node for a list page: the entries in the order a reader sees
+ * them, each named and pointing at the product's own site. No prices or ratings go
+ * in here on purpose; those are a competitor's to state, and they change.
+ */
+export function itemListJsonLd(
+  name: string,
+  items: readonly { name: string; url: string }[],
+): Record<string, unknown> {
+  return {
+    "@context": "https://schema.org",
+    "@type": "ItemList",
+    name,
+    numberOfItems: items.length,
+    itemListOrder: "https://schema.org/ItemListOrderAscending",
+    itemListElement: items.map((item, i) => ({
+      "@type": "ListItem",
+      position: i + 1,
+      item: { "@type": "SoftwareApplication", name: item.name, url: item.url },
     })),
   };
 }

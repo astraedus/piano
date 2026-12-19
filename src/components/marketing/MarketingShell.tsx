@@ -115,12 +115,19 @@ export function MarketingHero({
   // second time. Someone who has already onboarded is bounced from /onboarding
   // back to their practice stand, so this is the right target for both.
   ctaHref = "/onboarding",
+  aside = "No account, no install, no paywall.",
 }: {
   eyebrow: string;
   title: string;
   lede: string;
   ctaLabel?: string;
   ctaHref?: string;
+  /**
+   * The small line beside the CTA. Defaults to the app's own promise; a page whose
+   * CTA is not "start the app" (the list pages jump to their list) says something
+   * true about that page instead.
+   */
+  aside?: string;
 }) {
   return (
     // `mx-auto`: the shell container is up to 1152px on desktop but prose caps at
@@ -136,9 +143,7 @@ export function MarketingHero({
         <CtaLink href={ctaHref} testId="marketing-hero-cta">
           {ctaLabel}
         </CtaLink>
-        <span className="text-sm text-[color:var(--ink-3)]">
-          No account, no install, no paywall.
-        </span>
+        <span className="text-sm text-[color:var(--ink-3)]">{aside}</span>
       </div>
     </section>
   );

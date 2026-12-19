@@ -1,5 +1,5 @@
 import type { MetadataRoute } from "next";
-import { APP_ROUTES, COMPARE_ROUTES, MARKETING_ROUTES, SITE_URL } from "@/lib/seo";
+import { APP_ROUTES, COMPARE_LIST_ROUTES, COMPARE_ROUTES, MARKETING_ROUTES, SITE_URL } from "@/lib/seo";
 
 /**
  * sitemap.xml, generated from the route lists in `lib/seo.ts` rather than a
@@ -22,7 +22,8 @@ export default function sitemap(): MetadataRoute.Sitemap {
 
   // Comparison pages: real landing intent ("simply piano alternative"), but a notch
   // below the instrument pages, and their facts change rarely.
-  const compare = COMPARE_ROUTES.map((path) => ({
+  // The list pages ("free apps like X") sit in the same tier for the same reason.
+  const compare = [...COMPARE_ROUTES, ...COMPARE_LIST_ROUTES].map((path) => ({
     url: `${SITE_URL}${path}`,
     lastModified,
     changeFrequency: "monthly" as const,

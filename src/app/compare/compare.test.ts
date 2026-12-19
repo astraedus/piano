@@ -14,6 +14,13 @@ import { readFileSync, existsSync } from "node:fs";
 import { join } from "node:path";
 import sitemap from "@/app/sitemap";
 import { ComparePage, buildCompareMetadata } from "@/components/marketing/ComparePage";
+import { AppListPage, buildAppListMetadata } from "@/components/marketing/AppListPage";
+import {
+  APP_LISTS,
+  appListTitle,
+  type AppListPageData,
+  type ListedApp,
+} from "@/data/appListData";
 import {
   COMPARE_DATA,
   COMPARE_FEATURES,
@@ -24,11 +31,14 @@ import {
 } from "@/data/compareData";
 import {
   APP_ROUTES,
+  COMPARE_LIST_ROUTES,
   COMPARE_ROUTES,
   MARKETING_ROUTES,
+  REPO_URL,
   SITE_URL,
   SKILL_NODE_COUNTS,
   faqPageJsonLd,
+  itemListJsonLd,
   jsonLdScriptProps,
 } from "@/lib/seo";
 
@@ -116,7 +126,7 @@ describe("every layer of the cluster lines up", () => {
   // and nothing else in the suite would notice. Every internal link must land on a
   // route we actually publish.
   it.each(entries)("%s links only to routes that exist", (_slug, data) => {
-    const known = new Set<string>([...MARKETING_ROUTES, ...COMPARE_ROUTES, ...APP_ROUTES]);
+    const known = new Set<string>([...MARKETING_ROUTES, ...COMPARE_ROUTES, ...COMPARE_LIST_ROUTES, ...APP_ROUTES]);
     for (const link of data.related) {
       expect(known.has(link.href), `${link.href} is not a real route`).toBe(true);
       expect(link.href).not.toBe(data.path); // no page links to itself
@@ -328,5 +338,231 @@ describe("competitor facts are stated durably and honestly", () => {
     const sample = resolveComparePlaceholders("{piano}/{guitar}/{drums} at {ladder}");
     expect(sample).toContain(`${SKILL_NODE_COUNTS.piano}/${SKILL_NODE_COUNTS.guitar}/${SKILL_NODE_COUNTS.drums}`);
     expect(sample).not.toMatch(/[{}]/);
+  });
+});
+
+// ── List pages and the "other free options" section (experiment 27, 2026-12-19) ──
+//
+// Arm A is a standalone "free apps like X" list page; arm B is a list section added
+// in place on the flowkey page. Both are only worth running if they are honest
+// lists: every entry sourced from the product's own pages, ours labelled as ours,
+// and no entry text reused between the two arms (two pages sharing copy is the same
+// duplicate-content problem the cluster guards against above).
+
+const listEntries = COMPARE_LIST_ROUTES.map((route) => {
+  const slug = route.replace("/compare/", "");
+  return [slug, APP_LISTS[slug]] as const;
+});
+const flowkey = COMPARE_DATA["flowkey-alternative"];
+
+function listMarkupFor(data: AppListPageData): string {
+  return renderToStaticMarkup(createElement(AppListPage, { data }));
+}
+
+describe("list pages line up with the rest of the cluster", () => {
+  it("has one data entry per list route, keyed by its own slug", () => {
+    expect(Object.keys(APP_LISTS).sort()).toEqual(
+      COMPARE_LIST_ROUTES.map((r) => r.replace("/compare/", "")).sort(),
+    );
+    for (const [slug, data] of listEntries) {
+      expect(data, `${slug} has no data`).toBeDefined();
+      expect(data.slug).toBe(slug);
+      expect(data.path).toBe(`/compare/${slug}`);
+    }
+  });
+
+  it.each(COMPARE_LIST_ROUTES)("%s has a static page on disk and a sitemap row", (route) => {
+    const slug = route.replace("/compare/", "");
+    expect(existsSync(join(COMPARE_APP_DIR, slug, "page.tsx"))).toBe(true);
+    expect(sitemap().map((e) => e.url)).toContain(`${SITE_URL}${route}`);
+  });
+
+  it.each(listEntries)("%s carries a canonical, a description, a social card and a title with the real count", (_slug, data) => {
+    const m = buildAppListMetadata(data);
+    expect(m.alternates?.canonical).toBe(data.path);
+    expect(m.title).toBe(appListTitle(data));
+    expect(m.title).toMatch(/^Free Apps Like /);
+    expect(m.title).toContain(`${data.apps.length} Options`);
+    expect((m.description as string).length).toBeGreaterThan(50);
+    expect(m.openGraph?.images).toEqual([
+      { url: "/opengraph-image", width: 1200, height: 630, alt: expect.any(String) },
+    ]);
+    // Its own title, description and lead keyword: never a clone of a comparison page.
+    for (const [, c] of entries) {
+      expect(data.description).not.toBe(c.description);
+      expect(data.keywords[0]).not.toBe(c.keywords[0]);
+    }
+  });
+
+  it.each(listEntries)("%s links only to routes that exist, and both ways with its head-to-head page", (_slug, data) => {
+    const known = new Set<string>([...MARKETING_ROUTES, ...COMPARE_ROUTES, ...COMPARE_LIST_ROUTES, ...APP_ROUTES]);
+    for (const link of [...data.related, data.headToHead]) {
+      expect(known.has(link.href), `${link.href} is not a real route`).toBe(true);
+      expect(link.href).not.toBe(data.path);
+    }
+    // The cross-link pair: list -> head-to-head, head-to-head -> list.
+    const target = entries.find(([, c]) => c.path === data.headToHead.href);
+    expect(target, "headToHead must point at a comparison page").toBeDefined();
+    expect(target![1].related.map((l) => l.href)).toContain(data.path);
+    const hrefs = [...listMarkupFor(data).matchAll(/href="([^"]+)"/g)].map((m) => m[1]);
+    expect(hrefs).toContain(data.headToHead.href);
+    for (const link of data.related) expect(hrefs).toContain(link.href);
+  });
+});
+
+describe("a list page is an honest list", () => {
+  it.each(listEntries)("%s renders one H1, the summary table and every entry in full", (_slug, data) => {
+    const html = listMarkupFor(data);
+    const text = textOf(html);
+    const h1s = html.match(/<h1[\s\S]*?<\/h1>/g) ?? [];
+    expect(h1s).toHaveLength(1);
+    expect(textOf(h1s[0] ?? "")).toContain(data.h1);
+    // One table, inside an overflow wrapper so a 390px screen scrolls the table, not the page.
+    expect((html.match(/<table/g) ?? [])).toHaveLength(1);
+    expect(html).toMatch(/<div class="[^"]*overflow-x-auto[^"]*"><table/);
+    expect(text).toContain(data.tableCaption);
+    for (const app of data.apps) {
+      for (const field of ["name", "summary", "instruments", "free", "paid", "suits", "instrumentsShort", "freeShort"] as const) {
+        expect(text, `${app.name}.${field} is not rendered`).toContain(app[field]);
+      }
+    }
+  });
+
+  it.each(listEntries)("%s lists 6 to 8 apps, with Music Practice exactly once and labelled as ours", (_slug, data) => {
+    expect(data.apps.length).toBeGreaterThanOrEqual(6);
+    expect(data.apps.length).toBeLessThanOrEqual(8);
+    const ours = data.apps.filter((a) => a.ours);
+    expect(ours.map((a) => a.name)).toEqual(["Music Practice"]);
+    const text = textOf(listMarkupFor(data));
+    expect(text.match(/We make this one/g) ?? []).toHaveLength(1);
+    // The disclosure is in the prose too, not only in a badge.
+    expect(`${data.lede} ${data.intro}`).toMatch(/we make/i);
+    // Our own entry names what it does not have; a list that only praises us is an ad.
+    expect(ours[0].suits).toMatch(/not for you if/i);
+  });
+
+  it.each(listEntries)("%s quotes only the real curriculum numbers in our entry", (_slug, data) => {
+    const ours = data.apps.find((a) => a.ours)!;
+    for (const count of Object.values(SKILL_NODE_COUNTS)) expect(ours.instruments).toContain(String(count));
+  });
+
+  it.each(listEntries)("%s renders every FAQ (3 to 5) and both JSON-LD blocks", (_slug, data) => {
+    const html = listMarkupFor(data);
+    const text = textOf(html);
+    expect(data.faqs.length).toBeGreaterThanOrEqual(3);
+    expect(data.faqs.length).toBeLessThanOrEqual(5);
+    for (const faq of data.faqs) {
+      expect(text).toContain(faq.question);
+      expect(text).toContain(faq.answer);
+    }
+    const blocks = [...html.matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g)].map((m) =>
+      JSON.parse(m[1].replace(/\\u003c/g, "<")) as Record<string, unknown>,
+    );
+    expect(blocks.map((b) => b["@type"]).sort()).toEqual(["FAQPage", "ItemList"]);
+    const list = blocks.find((b) => b["@type"] === "ItemList") as {
+      numberOfItems: number;
+      itemListElement: { position: number; item: { name: string; url: string } }[];
+    };
+    // The structured list is the visible list: same entries, same order, same links.
+    expect(list.numberOfItems).toBe(data.apps.length);
+    expect(list.itemListElement.map((e) => e.position)).toEqual(data.apps.map((_, i) => i + 1));
+    expect(list.itemListElement.map((e) => e.item.name)).toEqual(data.apps.map((a) => a.name));
+    expect(list.itemListElement.map((e) => e.item.url)).toEqual(data.apps.map((a) => a.url));
+  });
+
+  it("serializes the ItemList with no script-closing sequence", () => {
+    const html = jsonLdScriptProps(itemListJsonLd("x", [{ name: "</script>", url: "https://e.com" }]))
+      .dangerouslySetInnerHTML.__html;
+    expect(html).not.toContain("<");
+  });
+});
+
+describe("arm B: the flowkey page gains a list section and nothing else", () => {
+  it("keeps its title, which experiment 21 already tested and closed", () => {
+    expect(flowkey.title).toBe("Free flowkey Alternative (Open Source)");
+  });
+
+  it("is the only comparison page with an other-options section", () => {
+    const withSection = entries.filter(([, d]) => d.otherOptions).map(([slug]) => slug);
+    expect(withSection).toEqual(["flowkey-alternative"]);
+  });
+
+  it("renders the section with 4 to 5 apps, none of them ours or flowkey itself", () => {
+    const section = flowkey.otherOptions!;
+    expect(section.apps.length).toBeGreaterThanOrEqual(4);
+    expect(section.apps.length).toBeLessThanOrEqual(5);
+    for (const app of section.apps) {
+      expect(app.ours).toBeUndefined();
+      expect(app.name).not.toMatch(/flowkey|Music Practice/i);
+    }
+    const text = textOf(markupFor(flowkey));
+    expect(text).toContain(section.title);
+    expect(text).toContain(section.intro);
+    for (const app of section.apps) {
+      for (const field of ["name", "summary", "free", "paid", "suits"] as const) expect(text).toContain(app[field]);
+    }
+    // Still one table on the page: the section adds entries, not a second comparison table.
+    expect((markupFor(flowkey).match(/<table/g) ?? [])).toHaveLength(1);
+  });
+});
+
+describe("every listed fact is sourced and no entry text is reused", () => {
+  const allApps: [string, ListedApp][] = [
+    ...listEntries.flatMap(([slug, d]) => d.apps.map((a) => [slug, a] as [string, ListedApp])),
+    ...(flowkey.otherOptions?.apps ?? []).map((a) => ["flowkey-alternative", a] as [string, ListedApp]),
+  ];
+
+  it.each(allApps.map(([where, a]) => [`${where}: ${a.name}`, a] as const))(
+    "%s links its own site and at least one first-party https source",
+    (_label, app) => {
+      expect(app.url).toMatch(/^https:\/\//);
+      expect(app.sources.length).toBeGreaterThanOrEqual(1);
+      for (const src of app.sources) expect(src).toMatch(/^https:\/\//);
+      // Our own entry cites its public source code, the one place its claims can be checked.
+      if (app.ours) {
+        expect(app.sources).toContain(REPO_URL);
+        return;
+      }
+      // A source is the product's own page (site, help centre, or its store listing),
+      // never a review site paraphrasing it.
+      const own = new URL(app.url).hostname.split(".").slice(-2).join(".");
+      for (const src of app.sources) {
+        const host = new URL(src).hostname;
+        const firstParty = host.endsWith(own) || /^(apps\.apple\.com|play\.google\.com)$/.test(host);
+        expect(firstParty, `${app.name} cites ${host}, not its own pages`).toBe(true);
+      }
+    },
+  );
+
+  it.each(allApps.map(([where, a]) => [`${where}: ${a.name}`, a] as const))(
+    "%s leaves no authoring marker or unfilled placeholder",
+    (_label, app) => {
+      for (const value of Object.values(app)) {
+        if (typeof value !== "string") continue;
+        expect(value).not.toMatch(/\[\[|\]\]|\bTODO\b|\bTBD\b|UNVERIFIED|\{[a-z]+\}/);
+      }
+    },
+  );
+
+  it("shows every source as a link under its entry, so a reader can check the claim", () => {
+    const hrefs = new Set(
+      [...listEntries.map(([, d]) => listMarkupFor(d)), markupFor(flowkey)].flatMap((html) =>
+        [...html.matchAll(/href="([^"]+)"/g)].map((m) => m[1].replace(/&amp;/g, "&")),
+      ),
+    );
+    for (const [where, app] of allApps) {
+      for (const src of app.sources) expect(hrefs.has(src), `${where} ${app.name}: ${src} not linked`).toBe(true);
+    }
+  });
+
+  it("never reuses a summary, free, paid or suits line between two entries", () => {
+    for (const field of ["summary", "free", "paid", "suits"] as const) {
+      const seen = new Map<string, string>();
+      for (const [where, app] of allApps) {
+        const clash = seen.get(app[field]);
+        expect(clash, `${where} ${app.name} reuses ${field} from ${clash}`).toBeUndefined();
+        seen.set(app[field], `${where} ${app.name}`);
+      }
+    }
   });
 });
