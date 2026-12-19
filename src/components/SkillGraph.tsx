@@ -79,19 +79,25 @@ function SkillGraphInner() {
   const [filter, setFilter] = useState<GraphInstrumentFilter>(state.instrument);
   const [selectedId, setSelectedId] = useState<string | null>(null);
 
-  // V4 Soul-First — local path/theory view filters. Default to the user's saved
-  // intent (undefined path = "All", theory off) so the graph opens matching their
-  // chosen focus, but switching here does NOT persist (matches the instrument pill).
-  // Going to Go Deep implies theory on; leaving it does not force theory off.
-  const [pathFilter, setPathFilter] = useState<LearningPath | null>(
-    state.learningPath ?? null,
-  );
-  const [theoryEnabled, setTheoryEnabled] = useState<boolean>(
-    state.theoryEnabled ?? false,
-  );
+  // V4 Soul-First — local path/theory view filters. They open on the user's saved
+  // intent (undefined path = "All", theory off), but switching here does NOT persist
+  // (matches the instrument pill). Going to Go Deep implies theory on; leaving it
+  // does not force theory off.
+  //
+  // Derived from state, not seeded by a useState initializer: an `undefined`
+  // override means "follow the saved intent", so the view re-syncs the moment the
+  // persisted profile hydrates in (an initializer would capture the PRE-hydration
+  // value and never re-sync). Once the user picks a pill / toggles theory the
+  // override takes over and is never clobbered by a later hydration (issue #11).
+  const [pathOverride, setPathOverride] = useState<LearningPath | null | undefined>(undefined);
+  const [theoryOverride, setTheoryOverride] = useState<boolean | undefined>(undefined);
+  const pathFilter: LearningPath | null =
+    pathOverride !== undefined ? pathOverride : (state.learningPath ?? null);
+  const theoryEnabled =
+    theoryOverride !== undefined ? theoryOverride : (state.theoryEnabled ?? false);
   const selectPath = useCallback((next: LearningPath | null) => {
-    setPathFilter(next);
-    if (next === "go-deep") setTheoryEnabled(true);
+    setPathOverride(next);
+    if (next === "go-deep") setTheoryOverride(true);
   }, []);
 
   // Source nodes for the *filtered* instrument. We read the filtered module's
@@ -242,7 +248,7 @@ function SkillGraphInner() {
         active={pathFilter}
         theoryEnabled={theoryEnabled}
         onSelectPathAction={selectPath}
-        onToggleTheoryAction={() => setTheoryEnabled((t) => !t)}
+        onToggleTheoryAction={() => setTheoryOverride(!theoryEnabled)}
       />
       {allLearned && (
         <div

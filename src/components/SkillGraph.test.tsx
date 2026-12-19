@@ -303,5 +303,57 @@ describe("SkillGraph", () => {
       // (the soul label render itself is covered in SkillGraphNode.test.tsx; here we
       // assert the path-filtered node set reaches the canvas.)
     });
+
+    // ── issue #11: saved learningPath / theoryEnabled must be honored when the
+    // profile hydrates AFTER the graph's first paint (same bug PathView had, #9).
+    // "Hydration landing" is modelled as a post-mount patch() through the real provider.
+    describe("pre-hydration first paint (issue #11)", () => {
+      function Hydrate({ label, value }: { label: string; value: Record<string, unknown> }) {
+        const { patch } = useAppState();
+        return (
+          <button type="button" data-testid={label} onClick={() => patch(value)}>
+            {label}
+          </button>
+        );
+      }
+
+      function renderWithHydrate() {
+        (registry.getModuleSync as unknown as ReturnType<typeof vi.fn>).mockImplementation((id) =>
+          ({ skillNodes: id === "guitar" ? PATH_FIXTURE : PIANO_FIXTURE } as never),
+        );
+        render(
+          <AppStateProvider>
+            <SkillGraph />
+            <Hydrate label="hydrate-path" value={{ learningPath: "just-play" }} />
+            <Hydrate label="hydrate-theory" value={{ theoryEnabled: true }} />
+          </AppStateProvider>,
+        );
+        fireEvent.click(screen.getByTestId("sg-filter-guitar"));
+      }
+
+      it("re-syncs the path filter when learningPath hydrates in after first paint", () => {
+        renderWithHydrate();
+        expect(screen.getByTestId("rf-node-g-cry").getAttribute("data-treatment")).toBe("on-path");
+        fireEvent.click(screen.getByTestId("hydrate-path"));
+        expect(screen.getByTestId("rf-node-g-cry").getAttribute("data-treatment")).toBe("off-path");
+      });
+
+      it("re-syncs the theory toggle when theoryEnabled hydrates in after first paint", () => {
+        renderWithHydrate();
+        expect(screen.queryByTestId("rf-node-g-staff")).toBeNull();
+        fireEvent.click(screen.getByTestId("hydrate-theory"));
+        expect(screen.getByTestId("rf-node-g-staff")).toBeTruthy();
+      });
+
+      it("does NOT clobber an explicit pill selection when hydration lands afterward", () => {
+        renderWithHydrate();
+        fireEvent.click(screen.getByTestId("sg-path-go-deep"));
+        expect(screen.getByTestId("rf-node-g-staff")).toBeTruthy();
+        fireEvent.click(screen.getByTestId("hydrate-path"));
+        // still Go Deep (cry on-path), not clobbered to just-play (cry off-path)
+        expect(screen.getByTestId("rf-node-g-cry").getAttribute("data-treatment")).toBe("on-path");
+        expect(screen.getByTestId("rf-node-g-staff")).toBeTruthy();
+      });
+    });
   });
 });
