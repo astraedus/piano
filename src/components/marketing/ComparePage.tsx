@@ -12,6 +12,7 @@ import {
   jsonLdScriptProps,
   webApplicationJsonLd,
 } from "@/lib/seo";
+import { ListedAppEntries } from "@/components/marketing/AppListPage";
 import {
   COMPARE_FEATURES,
   MUSIC_PRACTICE_CELLS,
@@ -85,6 +86,13 @@ export function ComparePage({ data }: { data: CompetitorComparison }) {
           ))}
         </ul>
       </MarketingSection>
+
+      {data.otherOptions ? (
+        <MarketingSection title={data.otherOptions.title} id="other-options">
+          <p>{data.otherOptions.intro}</p>
+          <ListedAppEntries apps={data.otherOptions.apps} />
+        </MarketingSection>
+      ) : null}
 
       <MarketingSection title="Why you might prefer Music Practice" id="prefer">
         {data.prefer.map((para) => (

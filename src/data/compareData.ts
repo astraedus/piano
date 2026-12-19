@@ -23,6 +23,7 @@
 
 import { SKILL_NODE_COUNTS, reviewLadderPhrase } from "@/lib/seo";
 import type { MarketingInstrument } from "@/lib/seo";
+import { FLOWKEY_OTHER_OPTIONS, type OtherOptionsSection } from "@/data/appListData";
 
 /** One row of the "Music Practice vs X" table. */
 export interface CompareCells {
@@ -73,6 +74,10 @@ export interface CompetitorComparison {
   faqs: readonly CompareFaq[];
   // ── Crawlable internal links to the most relevant instrument pages ──
   related: readonly CompareLink[];
+  // ── Optional honest list of other free options, rendered after "stronger" ──
+  // Experiment 27 arm B (2026-12-19): only the flowkey page carries one, so the
+  // list-in-place can be read against a new list URL (arm A) and the untouched pages.
+  otherOptions?: OtherOptionsSection;
 }
 
 /** Column labels for the comparison table, in render order. */
@@ -244,6 +249,7 @@ const FLOWKEY: CompetitorComparison = {
     { href: "/compare/yousician-alternative", label: "Music Practice vs Yousician" },
     { href: "/about", label: "Why this app exists" },
   ],
+  otherOptions: FLOWKEY_OTHER_OPTIONS,
 };
 
 const YOUSICIAN: CompetitorComparison = {
@@ -313,6 +319,8 @@ const YOUSICIAN: CompetitorComparison = {
     { href: "/drums", label: "The free drums curriculum" },
     { href: "/compare/fender-play-alternative", label: "Music Practice vs Fender Play" },
     { href: "/compare/simply-piano-alternative", label: "Music Practice vs Simply Piano" },
+    // Experiment 27: the one cross-link to the list page (arm A), which links back.
+    { href: "/compare/apps-like-yousician", label: "Free apps like Yousician, compared" },
   ],
 };
 
