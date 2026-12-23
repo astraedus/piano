@@ -345,6 +345,32 @@ describe("SkillGraph", () => {
         expect(screen.getByTestId("rf-node-g-staff")).toBeTruthy();
       });
 
+      it("re-syncs the instrument filter when instrument hydrates in after first paint", () => {
+        render(
+          <AppStateProvider>
+            <SkillGraph />
+            <Hydrate label="hydrate-instrument" value={{ instrument: "guitar" }} />
+          </AppStateProvider>,
+        );
+        expect(screen.getByTestId("sg-filter-piano").getAttribute("aria-selected")).toBe("true");
+        fireEvent.click(screen.getByTestId("hydrate-instrument"));
+        expect(screen.getByTestId("sg-filter-guitar").getAttribute("aria-selected")).toBe("true");
+        expect(screen.getByTestId("rf-node-g-root")).toBeTruthy();
+      });
+
+      it("does NOT clobber an explicit instrument pick when hydration lands afterward", () => {
+        render(
+          <AppStateProvider>
+            <SkillGraph />
+            <Hydrate label="hydrate-instrument" value={{ instrument: "guitar" }} />
+          </AppStateProvider>,
+        );
+        fireEvent.click(screen.getByTestId("sg-filter-piano"));
+        fireEvent.click(screen.getByTestId("hydrate-instrument"));
+        expect(screen.getByTestId("sg-filter-piano").getAttribute("aria-selected")).toBe("true");
+        expect(screen.getByTestId("rf-node-p-root")).toBeTruthy();
+      });
+
       it("does NOT clobber an explicit pill selection when hydration lands afterward", () => {
         renderWithHydrate();
         fireEvent.click(screen.getByTestId("sg-path-go-deep"));
