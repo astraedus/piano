@@ -76,7 +76,11 @@ function SkillGraphInner() {
   // Imperative React-Flow API — used to re-fit the viewport after a layout change.
   // Valid here because SkillGraphInner is a descendant of <ReactFlowProvider>.
   const { fitView } = useReactFlow();
-  const [filter, setFilter] = useState<GraphInstrumentFilter>(state.instrument);
+  // Derived like the path/theory filters below: `undefined` follows the saved
+  // instrument (so it re-syncs when the persisted profile hydrates after first
+  // paint); a pill click sets the override and is never clobbered by hydration.
+  const [filterOverride, setFilter] = useState<GraphInstrumentFilter | undefined>(undefined);
+  const filter: GraphInstrumentFilter = filterOverride ?? state.instrument;
   const [selectedId, setSelectedId] = useState<string | null>(null);
 
   // V4 Soul-First — local path/theory view filters. They open on the user's saved
