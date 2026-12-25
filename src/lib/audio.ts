@@ -44,10 +44,12 @@ async function getTone() {
   if (typeof window === "undefined") throw new Error("audio only in browser");
   if (!TonePromise) TonePromise = import("tone");
   ToneMod = await TonePromise;
-  // Tone's own default context is created lazily on first use; point it at the shared
-  // context first, so Tone never makes a second, never-unlocked one.
+  // Importing Tone already made it a default context (index.js: `export const context
+  // = getContext()`), outside any tap. Point Tone at the shared context before any
+  // synth exists, and close that stray one (we never use Tone.Transport/Destination
+  // constants, the only things tied to it).
   if (!toneBound && rawCtx) {
-    ToneMod.setContext(rawCtx);
+    ToneMod.setContext(rawCtx, true);
     toneBound = true;
   }
   return ToneMod;
