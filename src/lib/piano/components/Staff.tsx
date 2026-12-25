@@ -24,7 +24,7 @@ export function Staff({ notes, clef = "treble", keySignature, height = 110, widt
     el.innerHTML = "";
     (async () => {
       try {
-        const Vex = await import("vexflow");
+        const Vex = await import("vexflow/bravura"); // Bravura + Academico only (the defaults); the bare entry also ships 4 unused music fonts, ~400 KB
         if (cancelled) return;
         const { Renderer, Stave, StaveNote, Voice, Formatter, Accidental } = Vex;
         const renderer = new Renderer(el, Renderer.Backends.SVG);
