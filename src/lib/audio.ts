@@ -18,10 +18,38 @@ interface PadVoice {
 let padR: PadVoice | null = null;
 let padL: PadVoice | null = null;
 
+// The page's ONE AudioContext. Browsers start a context "suspended" unless it is
+// created or resumed inside a user tap (Chrome's autoplay policy; Safari is stricter
+// and also drops the tap once an await has gone by, e.g. downloading Tone). So it is
+// made and resumed synchronously by unlockAudio() at the top of every sound button's
+// click handler, and Tone and the metronome both play through it.
+let rawCtx: AudioContext | null = null;
+let toneBound = false;
+
+/**
+ * Create (once) and resume the shared AudioContext. Call it SYNCHRONOUSLY in a click
+ * handler, before any await. Returns null where Web Audio does not exist (SSR, jsdom).
+ */
+export function unlockAudio(): AudioContext | null {
+  if (typeof window === "undefined") return null;
+  const Ctor: typeof AudioContext | undefined =
+    window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+  if (!Ctor) return null;
+  if (!rawCtx || rawCtx.state === "closed") rawCtx = new Ctor();
+  if (rawCtx.state !== "running") rawCtx.resume().catch(() => { /* retried on the next tap */ });
+  return rawCtx;
+}
+
 async function getTone() {
   if (typeof window === "undefined") throw new Error("audio only in browser");
   if (!TonePromise) TonePromise = import("tone");
   ToneMod = await TonePromise;
+  // Tone's own default context is created lazily on first use; point it at the shared
+  // context first, so Tone never makes a second, never-unlocked one.
+  if (!toneBound && rawCtx) {
+    ToneMod.setContext(rawCtx);
+    toneBound = true;
+  }
   return ToneMod;
 }
 
@@ -39,6 +67,7 @@ async function getSynth() {
 
 export async function ensureAudio(): Promise<void> {
   if (typeof window === "undefined") return;
+  unlockAudio(); // synchronous: still inside the tap that called us
   const Tone = await getTone();
   if (Tone.getContext().state !== "running") {
     try { await Tone.start(); } catch { /* ignore */ }

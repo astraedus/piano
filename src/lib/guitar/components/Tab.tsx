@@ -62,7 +62,7 @@ export function Tab({ tab, className, ariaLabel, width = 420, height = 120 }: Ta
 
     (async () => {
       try {
-        const Vex = await import("vexflow");
+        const Vex = await import("vexflow/bravura"); // Bravura + Academico only (the defaults); the bare entry also ships 4 unused music fonts, ~400 KB
         if (cancelled || !ref.current) return;
         const { Renderer, TabStave, TabNote, Voice, Formatter } = Vex;
         const renderer = new Renderer(ref.current, Renderer.Backends.SVG);
